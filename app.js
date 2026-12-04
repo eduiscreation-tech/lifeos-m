@@ -11,7 +11,7 @@
     active: 'lifeos_m_active_timer'
   };
   var STATUS = ['미완료', '진행중', '완료', '보류', '위임', '취소'];
-  var ROUTINE_SLOTS = ['기상', '직장', '점심', '퇴근 후', '저녁', '취침전'];
+  var ROUTINE_SLOTS = ['기상', '직장', '점심', '퇴근 후', '저녁', '취침전', '토요일'];
   var AREA_OPTIONS = ['집', '직장', '가족', '건강', '투자', 'LIFEOS', '기타'];
   var NAV = [
     ['today', '오늘', '⌂'],
@@ -91,6 +91,14 @@
     var d = new Date(String(base) + 'T12:00:00+09:00');
     d.setDate(d.getDate() + days);
     return d.toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+  }
+  function routineAppliesOn(t, date) {
+    var slot = (t && t.routine_slot) || '기상';
+    if (slot === '토요일') {
+      var d = new Date(String(date) + 'T12:00:00+09:00');
+      return d.getDay() === 6;
+    }
+    return true;
   }
   function statusLabel(v) {
     return ({ '보류': '언젠가', '위임': '기다리는 중' })[v] || v;
@@ -211,7 +219,7 @@
   }
 
   function renderTodayRoutines(today) {
-    var routines = state.tasks.filter(function (t) { return t.type === '루틴' && t.status !== '취소'; }).sort(sortTasks);
+    var routines = state.tasks.filter(function (t) { return t.type === '루틴' && t.status !== '취소' && routineAppliesOn(t, today); }).sort(sortTasks);
     if (!routines.length) return '<div class="empty compact-empty">등록된 루틴이 없어.</div>';
     return routines.map(function (t) {
       var done = isRoutineDoneOn(t, today);
@@ -298,7 +306,7 @@
     setTitle('루틴');
     var selected = state.routineDate || routineDefaultDate();
     state.routineDate = selected;
-    var routines = state.tasks.filter(function (t) { return t.type === '루틴' && t.status !== '취소'; }).sort(sortTasks);
+    var routines = state.tasks.filter(function (t) { return t.type === '루틴' && t.status !== '취소' && routineAppliesOn(t, selected); }).sort(sortTasks);
     state.visibleIds = routines.map(function (t) { return t.id; });
     var dateBar = '<div class="routine-datebar">' +
       '<button class="ghost" data-routine-shift="-1">← 전날</button>' +
@@ -309,6 +317,7 @@
       '<div class="routine-date-note">' + (selected === todayISO() ? '오늘 루틴 기록' : escapeHTML(selected) + ' 루틴 기록 수정 중') +
       ' · 자정이 지나도 날짜를 바꿔 이전 날 루틴을 체크할 수 있어.</div>';
     var groups = ROUTINE_SLOTS.map(function (slot) {
+      if (slot === '토요일' && !routineAppliesOn({ routine_slot: '토요일' }, selected)) return '';
       var list = routines.filter(function (t) { return (t.routine_slot || '기상') === slot; });
       var body = list.length ? list.map(function (t) {
         var done = isRoutineDoneOn(t, selected);
@@ -535,7 +544,7 @@
     var text = parsed.title, tags = parsed.tags, scope = '개인';
     if (/^직장\s*[:：]/.test(text)) { scope = '직장'; text = text.replace(/^직장\s*[:：]\s*/, ''); }
     else if (/^개인\s*[:：]/.test(text)) { text = text.replace(/^개인\s*[:：]\s*/, ''); }
-    m = text.match(/^루틴\s+(기상|직장|점심|퇴근 후|저녁|취침전)\s*[:：]?\s*(.+)$/);
+    m = text.match(/^루틴\s+(기상|직장|점심|퇴근 후|저녁|취침전|토요일)\s*[:：]?\s*(.+)$/);
     if (m) { await addTask({ title: m[2].trim(), type: '루틴', routine_slot: m[1], scope: m[1] === '직장' ? '직장' : scope, tags: tags }); return; }
     if (text.indexOf('다이소 ') === 0) { await addTask({ title: text.slice(4).trim(), type: '구매', list: '다이소', area: '집', scope: scope, tags: tags }); return; }
     if (text.indexOf('대전집 ') === 0) { await addTask({ title: text.slice(4).trim(), type: '구매', list: '대전집', area: '대전집', scope: scope, tags: tags }); return; }
@@ -637,7 +646,7 @@
     if (el('syncBtnDesktop')) el('syncBtnDesktop').onclick = function () { if (state.apiUrl && state.apiToken) syncPull(); else openSettings(); };
     render();
     if (state.apiUrl && state.apiToken) syncPull();
-    if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('./service-worker.js?v=034').catch(console.warn);
+    if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) navigator.serviceWorker.register('./service-worker.js?v=035').catch(console.warn);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
